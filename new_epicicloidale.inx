@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (C) 2026 Mauromago
+  This Inkscape extension is free software under the GNU GPL v3 or later.
+  Developed with the assistance of AI.
+-->
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+    <name>Generatore Epicicloidi Avanzate 2.0</name>
+    <id>org.test.new_epicicloidale_2</id>
+
+    <param name="active-tab" type="notebook">
+        <page name="geometry_tab" gui-text="Geometrie">
+            <label appearance="header">Curva di Base (Fissa)</label>
+            <param name="base_type" type="optiongroup" appearance="combo" gui-text="Tipo di Base:">
+                <option value="circle">Circonferenza</option>
+                <option value="ellipse">Ellisse</option>
+                <option value="custom">Funzione Parametrica Custom</option>
+                <option value="selected">Tracciato Selezionato</option>
+            </param>
+            <param name="base_a" type="float" min="0.1" max="1000.0" precision="2" gui-text="Raggio / Semiasse A:">100.0</param>
+            <param name="base_b" type="float" min="0.1" max="1000.0" precision="2" gui-text="Semiasse B (se ellisse):">50.0</param>
+            <param name="base_custom_x" type="string" gui-text="Base X(t) [se Custom]:">100 * math.cos(t)</param>
+            <param name="base_custom_y" type="string" gui-text="Base Y(t) [se Custom]:">-50 * math.sin(t)</param>
+
+            <spacer />
+            <label appearance="header">Rulletta (Mobile)</label>
+            <param name="roulette_type" type="optiongroup" appearance="combo" gui-text="Tipo di Rulletta:">
+                <option value="circle">Circonferenza</option>
+                <option value="ellipse">Ellisse</option>
+                <option value="custom">Funzione Parametrica Custom</option>
+            </param>
+            <param name="roulette_a" type="float" min="0.1" max="1000.0" precision="2" gui-text="Raggio / Semiasse A:">30.0</param>
+            <param name="roulette_b" type="float" min="0.1" max="1000.0" precision="2" gui-text="Semiasse B (se ellisse):">15.0</param>
+            <param name="roulette_custom_x" type="string" gui-text="Rulletta X(t) [se Custom]:">30 * math.cos(t)</param>
+            <param name="roulette_custom_y" type="string" gui-text="Rulletta Y(t) [se Custom]:">15 * math.sin(t)</param>
+
+            <spacer />
+            <label appearance="header">Punto Tracciante</label>
+            <param name="dist_d" type="float" min="-1000.0" max="1000.0" precision="2" gui-text="Distanza dal centro della rulletta:">30.0</param>
+            <param name="phase_deg" type="float" min="-360.0" max="360.0" precision="1" gui-text="Fase iniziale (gradi):">0.0</param>
+            <param name="draw_base" type="bool" gui-text="Disegna anche la curva di base">false</param>
+            <param name="only_base_preview" type="bool" gui-text="Solo curva d'appoggio">false</param>
+        </page>
+
+        <page name="sampling_tab" gui-text="Campionamento &amp; Posizione">
+            <param name="multiply_2pi" type="bool" gui-text="Moltiplica t per 2π nelle funzioni custom">true</param>
+
+            <spacer />
+            <label appearance="header">Centraggio Curva (Coordinate Dirette)</label>
+            <param name="center_mode" type="optiongroup" appearance="combo" gui-text="Modalità centraggio:">
+                <option value="page">Centro pagina</option>
+                <option value="base">Centro tracciato base</option>
+                <option value="coords">Coordinate centro</option>
+            </param>
+            <param name="center_x" type="float" min="-10000.0" max="10000.0" precision="3" gui-text="Centro X (se Coordinate centro):">105.000</param>
+            <param name="center_y" type="float" min="-10000.0" max="10000.0" precision="3" gui-text="Centro Y (se Coordinate centro):">148.500</param>
+
+            <spacer />
+            <param name="samples_per_rev" type="int" min="10" max="10000" gui-text="Punti per Giro:">500</param>
+            <param name="num_revolutions" type="float" min="0.1" max="100.0" precision="1" gui-text="Giri sulla Base:">1.0</param>
+
+            <spacer />
+            <label appearance="header">Chiusura Automatizzata</label>
+            <param name="auto_close" type="bool" gui-text="Chiudi la curva automaticamente">false</param>
+
+            <spacer />
+            <param name="placement" type="optiongroup" appearance="radio" gui-text="Posizione rispetto alla base:">
+                <option value="outside">Esterno (Epicicloide)</option>
+                <option value="inside">Interno (Ipocicloide)</option>
+            </param>
+
+            <spacer />
+            <label appearance="header">Monitoraggio Terminale</label>
+            <label>Comando manuale da lanciare nel terminale:</label>
+            <param name="memo_command" type="string" gui-text="Copy/Paste:">watch -n 0.2 cat /tmp/epicicloide_stats.log</param>
+        </page>
+
+        <page name="style_tab" gui-text="Stile &amp; Colore">
+            <param name="stroke_width" type="float" min="0.01" max="20.0" precision="2" gui-text="Spessore tracciato (mm):">0.10</param>
+            <param name="stroke_color" type="color" gui-text="Colore tracciato:">-16777216</param>
+        </page>
+    </param>
+
+    <script>
+        <command location="inx" interpreter="python">new_epicicloidale.py</command>
+    </script>
+    <effect>
+        <object-type>all</object-type>
+        <effects-menu>
+            <submenu name="Rendering"/>
+        </effects-menu>
+    </effect>
+</inkscape-extension>
