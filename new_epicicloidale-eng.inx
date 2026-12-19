@@ -72,4 +72,22 @@
             <spacer />
             <label appearance="header">Terminal Monitoring</label>
             <label>Manual command to run in terminal:</label>
-            <param name
+            <param name="memo_command" type="string" gui-text="Copy/Paste:">watch -n 0.2 cat /tmp/epicicloide_stats.log</param>
+        </page>
+
+        <page name="style_tab" gui-text="Style &amp; Color">
+            <param name="stroke_width" type="float" min="0.01" max="20.0" precision="2" gui-text="Stroke width (mm):">0.10</param>
+            <param name="stroke_color" type="color" gui-text="Stroke color:">-16777216</param>
+        </page>
+    </param>
+
+    <script>
+        <command location="inx" interpreter="python">new_epicicloidale.py</command>
+    </script>
+    <effect>
+        <object-type>all</object-type>
+        <effects-menu>
+            <submenu name="Rendering"/>
+        </effects-menu>
+    </effect>
+</inkscape-extension>
