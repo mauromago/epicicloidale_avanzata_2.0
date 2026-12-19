@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (C) 2026 Mauromago
+  This Inkscape extension is free software under the GNU GPL v3 or later.
+  Developed with the assistance of AI.
+-->
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>Path Doctor (Check and Close)</name>
+  <id>org.custom.path_doctor</id>
+
+  <param name="active-tab" type="notebook">
+    <page name="fix_tab" gui-text="Close and Duplicate Nodes">
+      <param name="auto_close" type="bool" gui-text="Automatically close open subpaths">true</param>
+      <param name="close_tolerance" type="float" min="0.001" max="500.0" precision="3" gui-text="Closing tolerance (doc units)">1.000</param>
+      <param name="remove_duplicates" type="bool" gui-text="Remove duplicate / coincident nodes">true</param>
+      <param name="dup_tolerance" type="float" min="0.0001" max="50.0" precision="4" gui-text="Duplicate node tolerance (doc units)">0.0100</param>
+    </page>
+
+    <page name="inspect_tab" gui-text="Critical Node Inspection">
+      <param name="inspect_nodes" type="bool" gui-text="Flag potentially critical nodes">true</param>
+      <param name="angle_threshold_deg" type="float" min="1.0" max="179.0" precision="1" gui-text="Tangent angle jump threshold (deg)">25.0</param>
+      <param name="short_handle_thresh" type="float" min="0.0001" max="50.0" precision="4" gui-text="Zero/very short handle threshold (doc units)">0.0500</param>
+      <param name="check_redundant" type="bool" gui-text="Check potentially redundant nodes">true</param>
+      <param name="collinear_angle_deg" type="float" min="0.1" max="30.0" precision="1" gui-text="Collinear/redundant tolerance (deg)">3.0</param>
+      <param name="short_seg_ratio" type="float" min="0.0001" max="0.5" precision="4" gui-text="Short segment threshold (perimeter ratio)">0.0050</param>
+      <param name="marker_radius" type="float" min="0.2" max="50.0" precision="2" gui-text="Marker radius (doc units)">2.00</param>
+      <param name="show_summary" type="bool" gui-text="Show summary of flagged nodes">true</param>
+    </page>
+  </param>
+
+  <effect>
+    <object-type>path</object-type>
+    <effects-menu>
+      <submenu name="Modify Path"/>
+    </effects-menu>
+  </effect>
+
+  <script>
+    <command location="inx" interpreter="python">path_doctor.py</command>
+  </script>
+</inkscape-extension>
