@@ -15,7 +15,7 @@ import math
 import re
 from fractions import Fraction
 import inkex
-from inkex import PathElement, paths
+from inkex import Group, PathElement, TextElement, Tspan, paths
 
 LOG_FILE = "/tmp/epicicloide_stats.log"
 
@@ -47,6 +47,9 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         pars.add_argument("--samples_per_rev", type=int, default=500)
         pars.add_argument("--num_revolutions", type=float, default=1.0)
         pars.add_argument("--auto_close", type=inkex.Boolean, default=False)
+        pars.add_argument("--limit_mode", type=str, default="degrees")
+        pars.add_argument("--limit_value", type=float, default=360)
+        pars.add_argument("--draw_debug", type=inkex.Boolean, default=False)
         pars.add_argument("--placement", type=str, default="outside")
         pars.add_argument("--memo_command", type=str, default="")
         pars.add_argument("--stroke_width", type=float, default=0.10)
@@ -316,6 +319,15 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
             return frac
         return frac if self.options.multiply_2pi else (frac * 2.0 * math.pi)
 
+    def _resolve_revs_limit(self, q_giri_chiusura):
+        if self.options.auto_close:
+            return float(q_giri_chiusura)
+        #mode = self.options.limit_mode
+        #val = float(self.options.limit_value)
+        #if mode == "fraction" or mode == "degrees":
+            #return val / 360.0 if mode == "degrees" else val
+        return float(self.options.num_revolutions)
+
     def base_pos(self, a):
         if self.options.base_type == "selected":
             x, y, _, _ = self._eval_selected_at_arc_s(a * self.sel_total_len)
@@ -531,6 +543,70 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         viewbox = self.svg.get_viewbox()
         return viewbox[0] + viewbox[2] / 2.0, viewbox[1] + viewbox[3] / 2.0
 
+    @staticmethod
+    def _add_label(parent, x, y, text, color):
+        lbl = TextElement()
+        lbl.set("x", f"{x:.3f}")
+        lbl.set("y", f"{y:.3f}")
+        lbl.set("style", f"font-size:3.5px;font-family:sans-serif;fill:{color};stroke:none")
+        tspan = Tspan()
+        tspan.text = text
+        lbl.append(tspan)
+        parent.append(lbl)
+
+    def _build_debug_overlay(self, cx, cy, state):
+        grp = Group()
+        grp.set("inkscape:label", "cycloid_debug")
+
+        x1, y1 = cx + state["x1"], cy + state["y1"]
+        c_x, c_y = cx + state["center_x"], cy + state["center_y"]
+        p_x, p_y = cx + state["px"], cy + state["py"]
+        r = float(self.options.roulette_a)
+
+        # Circonferenza rulletta nel punto finale
+        circ_pts = []
+        n_c = 64
+        for k in range(n_c + 1):
+            ang = 2.0 * math.pi * k / n_c
+            circ_pts.append((c_x + r * math.cos(ang), c_y + r * math.sin(ang)))
+        roulette_el = PathElement()
+        roulette_el.set("d", self.points_to_bezier_path(circ_pts) + " Z")
+        roulette_el.set("style", "stroke:#0077cc;stroke-width:0.25;stroke-dasharray:1.5,1;fill:none")
+        grp.append(roulette_el)
+
+        # Marcatori punto di contatto e centro rulletta
+        arm = 2.5
+        for pt, col, name in (
+            ((x1, y1), "#cc0000", "contact"),
+            ((c_x, c_y), "#0077cc", "center"),
+        ):
+            cross = PathElement()
+            cross.set(
+                "d",
+                f"M {pt[0]-arm:.3f},{pt[1]:.3f} L {pt[0]+arm:.3f},{pt[1]:.3f} "
+                f"M {pt[0]:.3f},{pt[1]-arm:.3f} L {pt[0]:.3f},{pt[1]+arm:.3f}",
+            )
+            cross.set("style", f"stroke:{col};stroke-width:0.35;fill:none")
+            grp.append(cross)
+            self._add_label(grp, pt[0] + 1.5, pt[1] - 1.5, name, col)
+
+        # Vettori: T (tangente), N (normale), R_vec (centro-contatto), pen (centro-penna)
+        vec_scale = max(12.0, r * 0.6)
+        vectors = [
+            ((x1, y1), (x1 + state["tx"] * vec_scale, y1 + state["ty"] * vec_scale), "#008800", "T"),
+            ((x1, y1), (x1 + state["normal_x"] * vec_scale, y1 + state["normal_y"] * vec_scale), "#cc6600", "N"),
+            ((c_x, c_y), (x1, y1), "#990099", "R_vec"),
+            ((c_x, c_y), (p_x, p_y), "#222222", "pen"),
+        ]
+        for p_start, p_end, col, name in vectors:
+            seg = PathElement()
+            seg.set("d", f"M {p_start[0]:.3f},{p_start[1]:.3f} L {p_end[0]:.3f},{p_end[1]:.3f}")
+            seg.set("style", f"stroke:{col};stroke-width:0.35;fill:none")
+            grp.append(seg)
+            self._add_label(grp, p_end[0] + 1.5, p_end[1] + 1.5, name, col)
+
+        return grp
+
     def generate_single_curve(self, cx, cy, total_samples, max_a, phase_offset, stroke_style):
         s_base_table, b_grid, s_roulette_table = self.precalculate_arcs(
             total_samples, max_a, phase_offset
@@ -540,6 +616,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         is_outside = self.options.placement == "outside"
         r_effective = self.options.roulette_a
         sign = 1.0 if is_outside else -1.0
+        last_state = None
 
         for i in range(total_samples + 1):
             a = phase_offset + (i / total_samples) * max_a
@@ -558,12 +635,27 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
             r_len = math.hypot(du, dv) or 1e-6
             rtx, rty = du / r_len, dv / r_len
 
-            alpha_base = math.atan2(ty, tx)
-            alpha_roulette = math.atan2(rty, rtx)
-            theta = alpha_base - alpha_roulette + (0 if is_outside else math.pi)
+            #alpha_base = math.atan2(ty, tx)
+            #alpha_roulette = math.atan2(rty, rtx)
+            #theta = alpha_base - alpha_roulette + (0 if is_outside else math.pi)
 
             center_x = x1 + normal_x * r_effective
             center_y = y1 + normal_y * r_effective
+
+            # Angolo dal centro rulletta verso il punto di contatto (x1, y1)
+            contact_angle = math.atan2(y1 - center_y, x1 - center_x)
+
+            # Rotolamento senza strisciamento (in radianti)
+            roll = (s_target / r_effective) if r_effective else 0.0
+            phase_rad = math.radians(self.options.phase_deg)
+
+            # Per base_pos con y = -R*sin (antiorario SVG):
+            # - outside: la rulletta ruota in senso opposto all'avanzamento lungo la base
+            # - inside:  la rulletta ruota nello stesso senso dell'avanzamento lungo la base
+            if is_outside:
+                theta = contact_angle - (roll + phase_rad)
+            else:
+                theta = contact_angle + (roll + phase_rad)
 
             d_local_x = self.options.dist_d
             d_local_y = 0.0
@@ -574,6 +666,15 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
             py = center_y + (d_local_x * sin_t + d_local_y * cos_t)
 
             points_cycloid.append((cx + px, cy + py))
+            last_state = {
+                "x1": x1, "y1": y1,
+                "tx": tx, "ty": ty,
+                "normal_x": normal_x, "normal_y": normal_y,
+                "center_x": center_x, "center_y": center_y,
+                "px": px, "py": py,
+            }
+
+        self._last_debug_state = last_state
 
         cycloid_path_str = self.points_to_bezier_path(points_cycloid)
         if self.options.auto_close and cycloid_path_str and not cycloid_path_str.endswith("Z"):
@@ -596,10 +697,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         q_giri_chiusura = frac.denominator
         p_rotazioni_rulletta = frac.numerator
 
-        if self.options.auto_close:
-            num_revs = float(q_giri_chiusura)
-        else:
-            num_revs = self.options.num_revolutions
+        num_revs = self._resolve_revs_limit(q_giri_chiusura)
 
         self.write_log(
             len_base_1, len_roulette_1, ratio, q_giri_chiusura, p_rotazioni_rulletta, num_revs
@@ -607,7 +705,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
 
         cx, cy = self._resolve_center()
 
-        total_samples = int(self.options.samples_per_rev * num_revs)
+        total_samples = max(1, int(self.options.samples_per_rev * num_revs))
         if self.options.base_type == "selected":
             max_a = num_revs
         else:
@@ -645,6 +743,9 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
             cx, cy, total_samples, max_a, phase_offset, stroke_style
         )
         layer.append(cycloid_element)
+
+        if self.options.draw_debug and getattr(self, "_last_debug_state", None):
+            layer.append(self._build_debug_overlay(cx, cy, self._last_debug_state))
 
 
 if __name__ == "__main__":
