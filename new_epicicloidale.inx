@@ -45,6 +45,11 @@
         <page name="sampling_tab" gui-text="Campionamento &amp; Posizione">
             <param name="multiply_2pi" type="bool" gui-text="Moltiplica t per 2π nelle funzioni custom">true</param>
 
+            <!--<spacer />
+            <label appearance="header">Angolo limite</label>
+            <param name="limit_value" type="float" min="0" max="360" gui-text="ANGOLO"></param>
+            -->
+            
             <spacer />
             <label appearance="header">Centraggio Curva (Coordinate Dirette)</label>
             <param name="center_mode" type="optiongroup" appearance="combo" gui-text="Modalità centraggio:">

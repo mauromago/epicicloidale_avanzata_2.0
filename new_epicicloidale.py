@@ -322,10 +322,12 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
     def _resolve_revs_limit(self, q_giri_chiusura):
         if self.options.auto_close:
             return float(q_giri_chiusura)
+        # --- DEBUG LIMITE ANGOLARE / FRAZIONE ---
+        # Decommenta le 4 righe qui sotto per limitare la curva tramite limit_mode / limit_value (es. ANGOLO in gradi)
         #mode = self.options.limit_mode
         #val = float(self.options.limit_value)
         #if mode == "fraction" or mode == "degrees":
-            #return val / 360.0 if mode == "degrees" else val
+        #    return val / 360.0 if mode == "degrees" else val
         return float(self.options.num_revolutions)
 
     def base_pos(self, a):
@@ -429,7 +431,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         except Exception:
             pass
 
-    def precalculate_arcs(self, total_samples, max_a, phase_offset):
+    def precalculate_arcs(self, total_samples, max_a, phase_offset, len_roulette_1=None):
         dt_a = max_a / total_samples
         s_base_table = [0.0]
         curr_s = 0.0
@@ -441,8 +443,14 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         if self.options.roulette_type == "circle":
             return s_base_table, None, None
 
-        max_b = (curr_s / (self.options.roulette_a if self.options.roulette_a > 0 else 1.0)) + 10.0
-        b_samples = int(total_samples * 1.5)
+        one_rev_b = 1.0 if self.options.multiply_2pi else (2.0 * math.pi)
+        if len_roulette_1 and len_roulette_1 > 1e-9:
+            max_b = ((curr_s / len_roulette_1) + 2.0) * one_rev_b
+        else:
+            r_ref = self.options.roulette_a if self.options.roulette_a > 0 else 1.0
+            max_b = (curr_s / r_ref) + 10.0
+
+        b_samples = max(int(total_samples * 1.5), 1000)
         dt_b = max_b / b_samples
 
         b_grid = []
@@ -561,16 +569,22 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
         x1, y1 = cx + state["x1"], cy + state["y1"]
         c_x, c_y = cx + state["center_x"], cy + state["center_y"]
         p_x, p_y = cx + state["px"], cy + state["py"]
+        theta = state["theta"]
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
         r = float(self.options.roulette_a)
 
-        # Circonferenza rulletta nel punto finale
-        circ_pts = []
+        # Sagoma reale della rulletta ruotata di theta nel punto finale
+        roul_pts = []
         n_c = 64
+        one_rev_b = 1.0 if self.options.multiply_2pi else (2.0 * math.pi)
         for k in range(n_c + 1):
-            ang = 2.0 * math.pi * k / n_c
-            circ_pts.append((c_x + r * math.cos(ang), c_y + r * math.sin(ang)))
+            b_k = (k / n_c) * one_rev_b
+            rx, ry = self.roulette_pos(b_k)
+            wx = c_x + (rx * cos_t - ry * sin_t)
+            wy = c_y + (rx * sin_t + ry * cos_t)
+            roul_pts.append((wx, wy))
         roulette_el = PathElement()
-        roulette_el.set("d", self.points_to_bezier_path(circ_pts) + " Z")
+        roulette_el.set("d", self.points_to_bezier_path(roul_pts) + " Z")
         roulette_el.set("style", "stroke:#0077cc;stroke-width:0.25;stroke-dasharray:1.5,1;fill:none")
         grp.append(roulette_el)
 
@@ -607,16 +621,24 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
 
         return grp
 
-    def generate_single_curve(self, cx, cy, total_samples, max_a, phase_offset, stroke_style):
+    def generate_single_curve(self, cx, cy, total_samples, max_a, phase_offset, stroke_style, len_roulette_1=None):
         s_base_table, b_grid, s_roulette_table = self.precalculate_arcs(
-            total_samples, max_a, phase_offset
+            total_samples, max_a, phase_offset, len_roulette_1=len_roulette_1
         )
         points_cycloid = []
 
         is_outside = self.options.placement == "outside"
+        is_circle_roulette = self.options.roulette_type == "circle"
         r_effective = self.options.roulette_a
         sign = 1.0 if is_outside else -1.0
+        phase_rad = math.radians(self.options.phase_deg)
         last_state = None
+
+        if not is_circle_roulette and not is_outside:
+            inkex.errormsg(
+                "Nota: la modalità interna (ipocicloide) con rulletta ellittica o custom è attualmente "
+                "in fase di revisione e non ancora supportata correttamente."
+            )
 
         for i in range(total_samples + 1):
             a = phase_offset + (i / total_samples) * max_a
@@ -629,33 +651,47 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
             normal_x, normal_y = sign * nx, sign * ny
 
             s_target = s_base_table[i]
-            b = self.lookup_b_for_s(s_target, b_grid, s_roulette_table)
 
-            du, dv = self.roulette_der(b)
-            r_len = math.hypot(du, dv) or 1e-6
-            rtx, rty = du / r_len, dv / r_len
+            if is_circle_roulette:
+                # 1. Ramo rulletta circolare (epicicloide e ipocicloide validati)
+                center_x = x1 + normal_x * r_effective
+                center_y = y1 + normal_y * r_effective
 
-            #alpha_base = math.atan2(ty, tx)
-            #alpha_roulette = math.atan2(rty, rtx)
-            #theta = alpha_base - alpha_roulette + (0 if is_outside else math.pi)
+                contact_angle = math.atan2(y1 - center_y, x1 - center_x)
+                roll = (s_target / r_effective) if r_effective else 0.0
 
-            center_x = x1 + normal_x * r_effective
-            center_y = y1 + normal_y * r_effective
+                if is_outside:
+                    theta = contact_angle - (roll + phase_rad)
+                else:
+                    theta = contact_angle + (roll + phase_rad)
+            elif is_outside:
+                # 2. Ramo rulletta ellittica o parametrica — ESTERNO (epicicloide)
+                # Ripristina la logica delle tangenti già funzionante sulle curve esterne
+                b = self.lookup_b_for_s(s_target, b_grid, s_roulette_table)
+                ru, rv = self.roulette_pos(b)
+                du, dv = self.roulette_der(b)
+                alpha_base = math.atan2(dy1, dx1)
+                alpha_roulette = math.atan2(dv, du)
 
-            # Angolo dal centro rulletta verso il punto di contatto (x1, y1)
-            contact_angle = math.atan2(y1 - center_y, x1 - center_x)
+                theta = alpha_base - alpha_roulette - phase_rad
 
-            # Rotolamento senza strisciamento (in radianti)
-            roll = (s_target / r_effective) if r_effective else 0.0
-            phase_rad = math.radians(self.options.phase_deg)
-
-            # Per base_pos con y = -R*sin (antiorario SVG):
-            # - outside: la rulletta ruota in senso opposto all'avanzamento lungo la base
-            # - inside:  la rulletta ruota nello stesso senso dell'avanzamento lungo la base
-            if is_outside:
-                theta = contact_angle - (roll + phase_rad)
+                cos_t, sin_t = math.cos(theta), math.sin(theta)
+                center_x = x1 - (ru * cos_t - rv * sin_t)
+                center_y = y1 - (ru * sin_t + rv * cos_t)
             else:
-                theta = contact_angle + (roll + phase_rad)
+                # 3. Ramo rulletta ellittica o parametrica — INTERNO (ipocicloide)
+                # Segnaposto isolato in attesa della revisione matematica dedicata
+                b = self.lookup_b_for_s(s_target, b_grid, s_roulette_table)
+                ru, rv = self.roulette_pos(b)
+                du, dv = self.roulette_der(b)
+                alpha_base = math.atan2(dy1, dx1)
+                alpha_roulette = math.atan2(dv, du)
+
+                theta = alpha_base + alpha_roulette + phase_rad
+
+                cos_t, sin_t = math.cos(theta), math.sin(theta)
+                center_x = x1 - (ru * cos_t - rv * sin_t)
+                center_y = y1 - (ru * sin_t + rv * cos_t)
 
             d_local_x = self.options.dist_d
             d_local_y = 0.0
@@ -672,6 +708,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
                 "normal_x": normal_x, "normal_y": normal_y,
                 "center_x": center_x, "center_y": center_y,
                 "px": px, "py": py,
+                "theta": theta,
             }
 
         self._last_debug_state = last_state
@@ -740,7 +777,7 @@ class EpicicloideAvanzataV2(inkex.EffectExtension):
 
         stroke_style = self.build_stroke_style(self.options.stroke_width)
         cycloid_element = self.generate_single_curve(
-            cx, cy, total_samples, max_a, phase_offset, stroke_style
+            cx, cy, total_samples, max_a, phase_offset, stroke_style, len_roulette_1=len_roulette_1
         )
         layer.append(cycloid_element)
 
