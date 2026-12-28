@@ -5,4 +5,4 @@ now a English version is available too. To install English version use .inx file
 
 Updated due to math error in Hypocycloid
 
-Stiil a bug present. It work only with circular rullette.
+Stiil a bug present. If you use it for hypocycloid, elliptical and custom rullette will design wrong curve.
